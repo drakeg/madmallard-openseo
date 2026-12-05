@@ -1,0 +1,16 @@
+# Sprints
+## Sprint 0 — Repository separation and white-label preview
+- [x] Establish separate public MIT-licensed app repository with independent documentation, tests and CI.
+- [x] Port branding validation from incorrectly scoped ChatGPT adapter PR.
+- [x] Deliver read-only brand preview and Docker Compose test environment.
+- [ ] Validate actual container access and browser rendering on connected host.
+## Sprint 1 — Real OpenSEO integration
+- [ ] Inspect upstream APIs, extension points and licensing.
+- [ ] Build authenticated customer portal integration; preserve upstream branding obligations.
+- [ ] Implement secure first-owner bootstrap and staff role policies.
+- [ ] Add tenant-scoped brand editor and upload system.
+## Sprint 2 — Commercial MVP
+- [ ] Connect live audits, keyword research and reports via verified provider interfaces.
+- [ ] Brand login, emails, downloadable reports and customer domains.
+- [ ] Verify tenant isolation, export validity, backup, restore and upgrade persistence.
+- [ ] Pilot a real SMB workflow and validate willingness to pay.

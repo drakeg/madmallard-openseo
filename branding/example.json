@@ -1,0 +1,11 @@
+{
+  "tenant_id": "example-client",
+  "company_name": "Example Client",
+  "product_name": "Example Client SEO",
+  "domain": "seo.example.com",
+  "logo_url": "https://assets.example.com/brand/logo.png",
+  "favicon_url": "https://assets.example.com/brand/favicon.ico",
+  "primary_color": "#14213d",
+  "text_color": "#ffffff",
+  "support_email": "support@example.com"
+}

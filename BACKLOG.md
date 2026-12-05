@@ -1,0 +1,9 @@
+# Prioritized backlog
+- **P0**: Upstream API/license analysis and authenticated one-time owner setup, no default passwords.
+- **P0**: Integrate verified upstream OpenSEO functionality; do not invent SEO metrics.
+- **P1**: Self-service white-label admin GUI, secure image upload, preview and rollback.
+- **P1**: Persistent customer settings, per-tenant authorization and isolation regression tests.
+- **P1**: Accessible dashboard, branded sign-in/email/report templates and domain configuration.
+- **P1**: Browser e2e tests, CI, Docker Compose backup and upgrade validation.
+- **P2**: Agency/reseller package with multiple isolated brands, only after single-tenant MVP.
+- **P2**: Measure customer demand and validate a pricing hypothesis before paid integrations.

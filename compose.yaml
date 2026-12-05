@@ -1,0 +1,13 @@
+services:
+  preview:
+    build: .
+    ports:
+      - "${PREVIEW_BIND:-127.0.0.1}:${PREVIEW_PORT:-8042}:8042"
+    environment:
+      PORT: "8042"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
