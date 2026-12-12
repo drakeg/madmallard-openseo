@@ -2,3 +2,5 @@
 ## Unreleased — foundation
 - Initial independent app repository, branding contract, standalone read-only preview, Docker Compose and test coverage.
 - No live SEO integration or customer authentication yet; **not a commercial release**.
+
+- Unreleased: added SQLite-backed first-owner authentication, password hashing, session cookies, CSRF-protected logout, login throttling and a guarded owner dashboard. No live SEO functionality yet.

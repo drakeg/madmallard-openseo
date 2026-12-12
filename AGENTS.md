@@ -9,3 +9,5 @@
 - Require browser-managed branding configuration, tenant isolation and verified upgrade persistence before commercial release.
 - Keep CI tests, README badges, BACKLOG.md, SPRINTS.md, RELEASES.md and CONTRIBUTING.md synchronized.
 - Maintain reviewable PRs and never invent verification outcomes.
+
+- Persist the SQLite account/session store in a dedicated writable named volume; preserve it on updates. Require HTTPS, trusted host checks and security review before Internet deployment.

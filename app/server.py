@@ -1,11 +1,15 @@
 """Read-only, branded OpenSEO portal preview. No real customer SEO data or login."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from html import escape
 import json
 import os
 import sys
+import hmac
+import time
+from http.cookies import SimpleCookie
+from app import auth
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "branding"))
@@ -46,7 +50,7 @@ footer{{padding:1.5rem;text-align:center;color:#475569;font-size:.9rem}}
 <header>{logo_html}<span>{product}</span></header>
 <main><h1>Welcome to {company}</h1>
 <p class="lead">A configurable, customer-branded foundation for an integrated SEO operations experience.</p>
-<p class="notice"><strong>Preview only:</strong> Live keyword rankings, crawl results, customer accounts, and upstream OpenSEO integration are not implemented.</p>
+<p class="notice"><strong>Preview only:</strong> Live keyword rankings, crawl results, and upstream OpenSEO integration are not implemented.</p>
 <section class="cards" aria-label="Planned SEO modules">
 <article class="card"><h2>Technical Audits</h2><p>Planned connection to verified site crawl reports.</p></article>
 <article class="card"><h2>Keyword Intelligence</h2><p>Planned provider-backed keyword research and ranking data.</p></article>
@@ -54,15 +58,33 @@ footer{{padding:1.5rem;text-align:center;color:#475569;font-size:.9rem}}
 </section></main><footer>{company} · Brand preview · No production SEO data</footer>
 </body></html>"""
 
+def shell(brand, title, content):
+    company = escape(brand["company_name"])
+    color = brand["primary_color"]
+    foreground = brand["text_color"]
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{escape(title)} — {company}</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:680px;margin:4rem auto;padding:1.2rem;line-height:1.6;color:#152238}}
+header{{background:{color};color:{foreground};padding:1rem;border-radius:8px}}
+input{{display:block;width:100%;box-sizing:border-box;padding:.75rem;margin:.4rem 0 1rem}}
+button{{background:{color};color:{foreground};border:0;padding:.7rem 1.3rem;border-radius:5px;cursor:pointer}}
+.notice{{background:#fff4d9;padding:.8rem}}a{{color:#184d95}}</style></head><body>
+<header><strong>{company}</strong></header><main>{content}</main></body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        path = urlsplit(self.path).path
-        if path == "/health":
-            body, kind, status = b'{"status":"ok"}', "application/json", 200
-        elif path == "/":
-            body, kind, status = self.server.preview.encode(), "text/html; charset=utf-8", 200
-        else:
-            body, kind, status = b"Not found", "text/plain", 404
+    # Browser sessions are only accepted on authenticated endpoints.
+    def _token(self):
+        try:
+            cookie = SimpleCookie()
+            cookie.load(self.headers.get("Cookie", ""))
+            return cookie["openseo_session"].value if "openseo_session" in cookie else None
+        except Exception:
+            return None
+
+    def _send(self, status, body, kind="text/html; charset=utf-8", cookies=()):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -70,13 +92,118 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https:; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https:; base-uri 'none'; form-action 'self'")
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
         self.end_headers()
         self.wfile.write(body)
+
+    def _cookie(self, token, maximum=None):
+        secure = "; Secure" if os.environ.get("COOKIE_SECURE", "0") == "1" else ""
+        expires = f"; Max-Age={maximum}" if maximum is not None else ""
+        return f"openseo_session={token}; Path=/; HttpOnly; SameSite=Strict{secure}{expires}"
+
+    def _redirect(self, target, cookies=()):
+        self.send_response(303)
+        self.send_header("Location", target)
+        self.send_header("Cache-Control", "no-store")
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
+        self.end_headers()
+
+    def _form(self):
+        if not self.headers.get("Content-Type", "").split(";")[0].strip() == "application/x-www-form-urlencoded":
+            return None
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None
+        if size < 1 or size > 4096:
+            return None
+        try:
+            data = self.rfile.read(size).decode("utf-8")
+            return {key: values[0] for key, values in parse_qs(data, max_num_fields=10).items()}
+        except (UnicodeError, ValueError):
+            return None
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/health":
+            self._send(200, b'{"status":"ok"}', "application/json")
+            return
+        if path == "/":
+            self._send(200, self.server.preview.encode())
+            return
+        if path == "/login":
+            with auth.connect() as conn:
+                ready = auth.owner_exists(conn)
+            if not ready:
+                content = "<h1>Owner setup required</h1><p>Initialize the one-time owner account using the trusted server console before logging in.</p>"
+            else:
+                content = """<h1>Sign in</h1><form method="post" action="/login">
+<label>Email<input type="email" name="email" maxlength="254" required autocomplete="username"></label>
+<label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+<button type="submit">Sign in</button></form>"""
+            self._send(200, shell(self.server.brand, "Sign in", content).encode())
+            return
+        if path == "/dashboard":
+            with auth.connect() as conn:
+                session = auth.session_for(conn, self._token())
+            if not session:
+                self._redirect("/login")
+                return
+            content = f"""<h1>Owner dashboard</h1><p>Authenticated owner session.</p>
+<p class="notice">SEO provider integrations and brand administration are not yet available.</p>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{escape(session[1], quote=True)}">
+<button type="submit">Sign out</button></form>"""
+            self._send(200, shell(self.server.brand, "Dashboard", content).encode())
+            return
+        self._send(404, b"Not found", "text/plain")
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path not in ("/login", "/logout"):
+            self._send(404, b"Not found", "text/plain")
+            return
+        form = self._form()
+        if form is None:
+            self._send(400, b"Invalid request", "text/plain")
+            return
+        with auth.connect() as conn:
+            if path == "/logout":
+                token = self._token()
+                session = auth.session_for(conn, token)
+                if not session or not hmac.compare_digest(form.get("csrf", ""), session[1]):
+                    self._send(403, b"Forbidden", "text/plain")
+                    return
+                auth.revoke_session(conn, token)
+                self._redirect("/login", (self._cookie("", 0),))
+                return
+            if not auth.owner_exists(conn):
+                self._send(403, b"Owner setup required", "text/plain")
+                return
+            # Per-IP in-memory cooldown; production use will require distributed limits.
+            ip = self.client_address[0]
+            failures = self.server.failures.get(ip, (0, 0))
+            if failures[0] >= 5 and time.monotonic() - failures[1] < 300:
+                self._send(429, b"Too many attempts", "text/plain")
+                return
+            account_id = auth.authenticate(conn, form.get("email", ""), form.get("password", ""))
+            if not account_id:
+                count = failures[0] + 1 if time.monotonic() - failures[1] < 300 else 1
+                self.server.failures[ip] = (count, time.monotonic())
+                self._send(401, b"Invalid credentials", "text/plain")
+                return
+            self.server.failures.pop(ip, None)
+            token, _ = auth.create_session(conn, account_id)
+            self._redirect("/dashboard", (self._cookie(token, auth.SESSION_TTL),))
+
 
 if __name__ == "__main__":
     brand = load_brand()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8042"))), Handler)
     server.preview = page(brand)
+    server.brand = brand
+    server.failures = {}
     print(f"White-label preview on port {server.server_port}", flush=True)
     server.serve_forever()

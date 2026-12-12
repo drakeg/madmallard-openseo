@@ -5,9 +5,15 @@ services:
       - "${PREVIEW_BIND:-127.0.0.1}:${PREVIEW_PORT:-8042}:8042"
     environment:
       PORT: "8042"
+      OPENSEO_DB: "/data/open-seo.sqlite3"
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
     restart: unless-stopped
     read_only: true
+    volumes:
+      - openseo_state:/data
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+volumes:
+  openseo_state:
