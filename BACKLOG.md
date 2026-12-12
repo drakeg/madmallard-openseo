@@ -1,5 +1,5 @@
 # Prioritized backlog
-- **P0**: Upstream API/license analysis and authenticated one-time owner setup, no default passwords.
+- **P0**: Upstream API/license analysis; trusted-console one-time owner setup implemented, but secure browser owner setup and production authentication hardening remain.
 - **P0**: Integrate verified upstream OpenSEO functionality; do not invent SEO metrics.
 - **P1**: Self-service white-label admin GUI, secure image upload, preview and rollback.
 - **P1**: Persistent customer settings, per-tenant authorization and isolation regression tests.

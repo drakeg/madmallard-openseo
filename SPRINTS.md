@@ -7,7 +7,8 @@
 ## Sprint 1 — Real OpenSEO integration
 - [ ] Inspect upstream APIs, extension points and licensing.
 - [ ] Build authenticated customer portal integration; preserve upstream branding obligations.
-- [ ] Implement secure first-owner bootstrap and staff role policies.
+- [x] Implement trusted-console first-owner bootstrap, persisted password hash and protected single-owner dashboard.
+- [ ] Implement staff invitation and role policies and browser-managed owner bootstrap with safe setup authorization.
 - [ ] Add tenant-scoped brand editor and upload system.
 ## Sprint 2 — Commercial MVP
 - [ ] Connect live audits, keyword research and reports via verified provider interfaces.

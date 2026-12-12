@@ -1,0 +1,68 @@
+import http.client
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.parse import urlencode
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+from app import auth, server
+
+class BrowserAuthWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.db_patch = patch.object(auth, "DB_PATH", Path(cls.temp.name) / "state.sqlite")
+        cls.db_patch.start()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.httpd.preview = server.page(server.load_brand())
+        cls.httpd.brand = server.load_brand()
+        cls.httpd.failures = {}
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join()
+        cls.db_patch.stop()
+        cls.temp.cleanup()
+
+    def request(self, method, path, data=None, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        payload = urlencode(data) if isinstance(data, dict) else data
+        h = dict(headers or {})
+        if data is not None:
+            h["Content-Type"] = "application/x-www-form-urlencoded"
+        connection.request(method, path, body=payload, headers=h)
+        response = connection.getresponse()
+        body = response.read().decode()
+        result = (response.status, response.getheaders(), body)
+        connection.close()
+        return result
+
+    def test_owner_login_and_logout(self):
+        code, _, content = self.request("GET", "/login")
+        self.assertEqual(code, 200)
+        self.assertIn("Owner setup required", content)
+        self.assertEqual(self.request("GET", "/dashboard")[0], 303)
+        with auth.connect() as conn:
+            auth.create_owner(conn, "owner@example.com", "long-testing-password")
+        self.assertEqual(self.request("POST", "/login", {"email":"owner@example.com","password":"invalid"})[0], 401)
+        status, headers, _ = self.request("POST", "/login", {"email":"owner@example.com","password":"long-testing-password"})
+        self.assertEqual(status, 303)
+        cookie = next(value for k, value in headers if k.lower() == "set-cookie")
+        self.assertIn("HttpOnly", cookie)
+        token = cookie.split(";", 1)[0]
+        status, _, dashboard = self.request("GET", "/dashboard", headers={"Cookie":token})
+        self.assertEqual(status, 200)
+        self.assertIn("Owner dashboard", dashboard)
+        with auth.connect() as conn:
+            csrf = auth.session_for(conn, token.split("=",1)[1])[1]
+        self.assertEqual(self.request("POST", "/logout", {"csrf":"wrong"}, {"Cookie":token})[0], 403)
+        self.assertEqual(self.request("POST", "/logout", {"csrf":csrf}, {"Cookie":token})[0], 303)
+        self.assertEqual(self.request("GET", "/dashboard", headers={"Cookie":token})[0], 303)
+
+if __name__ == "__main__":
+    unittest.main()
