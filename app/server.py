@@ -133,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
     def _brand(self, conn):
         return brands.current(conn, self.server.brand)
 
-    def _settings_form(self, brand, csrf, errors=()):
+    def _settings_form(self, brand, csrf, errors=(), revisions=()):
         keys = ("tenant_id", "company_name", "product_name", "domain",
                 "logo_url", "favicon_url", "primary_color", "text_color", "support_email")
         fields = "".join(
@@ -144,12 +144,22 @@ class Handler(BaseHTTPRequestHandler):
         )
         messages = "".join(f"<li>{escape(error)}</li>" for error in errors)
         feedback = f'<ul role="alert">{messages}</ul>' if errors else ""
+        history = "".join(
+            f'<li>Revision {revision_id} '
+            f'<form method="post" action="/settings/branding/rollback">'
+            f'<input type="hidden" name="csrf" value="{escape(csrf, quote=True)}">'
+            f'<input type="hidden" name="revision_id" value="{revision_id}">'
+            f'<button type="submit">Restore revision {revision_id}</button></form></li>'
+            for revision_id, _ in revisions
+        )
         return f"""<h1>Brand settings</h1><p><a href="/dashboard">Back to dashboard</a></p>
 <p>Customize the customer-facing preview. Changes are saved in SQLite and survive restarts.</p>
 {feedback}<form method="post" action="/settings/branding">
 <input type="hidden" name="csrf" value="{escape(csrf, quote=True)}">
 {fields}<button type="submit">Save branding</button></form>
-<p>Use HTTPS hosted image URLs. A separate asset-upload manager is planned.</p>"""
+<p>Use HTTPS hosted image URLs. A separate asset-upload manager is planned.</p>
+<h2>Recent saved versions</h2><p>Restoring a version creates a new revision so changes remain recoverable.</p>
+<ol>{history or "<li>No saved versions yet.</li>"}</ol>"""
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -183,8 +193,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._redirect("/login")
                 return
             if path == "/settings/branding":
+                with auth.connect() as conn:
+                    revisions = brands.recent(conn)
                 self._send(200, shell(brand, "Brand settings",
-                           self._settings_form(brand, session[1])).encode())
+                           self._settings_form(brand, session[1], revisions=revisions)).encode())
                 return
             content = f"""<h1>Owner dashboard</h1><p>Authenticated owner session.</p>
 <p><a href="/settings/branding">Manage brand settings</a></p>
@@ -197,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ("/login", "/logout", "/settings/branding"):
+        if path not in ("/login", "/logout", "/settings/branding", "/settings/branding/rollback"):
             self._send(404, b"Not found", "text/plain")
             return
         form = self._form()
@@ -205,6 +217,20 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, b"Invalid request", "text/plain")
             return
         with auth.connect() as conn:
+            if path == "/settings/branding/rollback":
+                session = auth.session_for(conn, self._token())
+                if not session or not hmac.compare_digest(form.get("csrf", ""), session[1]):
+                    self._send(403, b"Forbidden", "text/plain")
+                    return
+                revision = form.get("revision_id", "")
+                if not revision.isascii() or not revision.isdecimal() or len(revision) > 10:
+                    self._send(400, b"Invalid revision", "text/plain")
+                    return
+                if not brands.rollback(conn, int(revision)):
+                    self._send(404, b"Revision not found", "text/plain")
+                    return
+                self._redirect("/settings/branding")
+                return
             if path == "/settings/branding":
                 session = auth.session_for(conn, self._token())
                 if not session or not hmac.compare_digest(form.get("csrf", ""), session[1]):

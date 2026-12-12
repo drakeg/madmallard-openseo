@@ -70,6 +70,17 @@ class BrowserAuthWorkflowTests(unittest.TestCase):
         self.assertEqual(self.request("POST", settings_path, dict(data, csrf="bad"), {"Cookie":token})[0], 403)
         self.assertEqual(self.request("POST", settings_path, dict(data, csrf=csrf), {"Cookie":token})[0], 303)
         self.assertIn("Customer Branded SEO", self.request("GET", "/")[2])
+        from app import brands
+        with auth.connect() as conn:
+            version = brands.recent(conn)[0][0]
+        alternate = dict(data, company_name="Other Client")
+        self.assertEqual(self.request("POST", settings_path, dict(alternate, csrf=csrf), {"Cookie":token})[0], 303)
+        self.assertIn("Other Client", self.request("GET", "/")[2])
+        rollback_path = "/settings/branding/rollback"
+        self.assertEqual(self.request("POST", rollback_path, {"csrf":"bad", "revision_id":str(version)}, {"Cookie":token})[0], 403)
+        self.assertEqual(self.request("POST", rollback_path, {"csrf":csrf, "revision_id":str(version)}, {"Cookie":token})[0], 303)
+        self.assertIn("Customer Branded SEO", self.request("GET", "/")[2])
+        self.assertIn("Restore revision", self.request("GET", settings_path, headers={"Cookie":token})[2])
         self.assertEqual(self.request("POST", settings_path, dict(data, logo_url="javascript:alert(1)", csrf=csrf), {"Cookie":token})[0], 400)
         self.assertIn("Customer Branded SEO", self.request("GET", "/")[2])
         self.assertEqual(self.request("POST", "/logout", {"csrf":"wrong"}, {"Cookie":token})[0], 403)
