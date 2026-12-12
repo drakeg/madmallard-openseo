@@ -4,3 +4,5 @@
 - No live SEO integration or customer authentication yet; **not a commercial release**.
 
 - Unreleased: added SQLite-backed first-owner authentication, password hashing, session cookies, CSRF-protected logout, login throttling and a guarded owner dashboard. No live SEO functionality yet.
+
+- Unreleased: owner-only brand settings page; validated persistent configuration and revision history; live public preview and favicon use saved branding.

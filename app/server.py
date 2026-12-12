@@ -9,7 +9,7 @@ import sys
 import hmac
 import time
 from http.cookies import SimpleCookie
-from app import auth
+from app import auth, brands
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "branding"))
@@ -29,10 +29,12 @@ def page(brand):
     color = brand["primary_color"]
     foreground = brand["text_color"]
     logo = brand.get("logo_url")
+    favicon = brand.get("favicon_url")
+    favicon_html = f'<link rel="icon" href="{escape(favicon, quote=True)}">' if favicon else ""
     logo_html = f'<img class="logo" src="{escape(logo, quote=True)}" alt="{company} logo">' if logo else ""
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>{product} — Preview</title>
+<meta name="robots" content="noindex,nofollow"><title>{product} — Preview</title>{favicon_html}
 <style>
 :root{{--primary:{color};--foreground:{foreground}}}
 *{{box-sizing:border-box}}body{{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f3f5f8;color:#172032;line-height:1.6}}
@@ -62,10 +64,12 @@ def shell(brand, title, content):
     company = escape(brand["company_name"])
     color = brand["primary_color"]
     foreground = brand["text_color"]
+    favicon = brand.get("favicon_url")
+    favicon_html = f'<link rel="icon" href="{escape(favicon, quote=True)}">' if favicon else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>{escape(title)} — {company}</title>
+<title>{escape(title)} — {company}</title>{favicon_html}
 <style>body{{font-family:system-ui,sans-serif;max-width:680px;margin:4rem auto;padding:1.2rem;line-height:1.6;color:#152238}}
 header{{background:{color};color:{foreground};padding:1rem;border-radius:8px}}
 input{{display:block;width:100%;box-sizing:border-box;padding:.75rem;margin:.4rem 0 1rem}}
@@ -118,13 +122,34 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return None
-        if size < 1 or size > 4096:
+        if size < 1 or size > 8192:
             return None
         try:
             data = self.rfile.read(size).decode("utf-8")
-            return {key: values[0] for key, values in parse_qs(data, max_num_fields=10).items()}
+            return {key: values[0] for key, values in parse_qs(data, max_num_fields=20).items()}
         except (UnicodeError, ValueError):
             return None
+
+    def _brand(self, conn):
+        return brands.current(conn, self.server.brand)
+
+    def _settings_form(self, brand, csrf, errors=()):
+        keys = ("tenant_id", "company_name", "product_name", "domain",
+                "logo_url", "favicon_url", "primary_color", "text_color", "support_email")
+        fields = "".join(
+            f'<label>{escape(k.replace("_", " ").title())}<input name="{k}" '
+            f'value="{escape(brand.get(k, ""), quote=True)}" maxlength="400" '
+            f'{"required" if k in ("tenant_id","company_name","product_name","domain","primary_color","text_color","support_email") else ""}></label>'
+            for k in keys
+        )
+        messages = "".join(f"<li>{escape(error)}</li>" for error in errors)
+        feedback = f'<ul role="alert">{messages}</ul>' if errors else ""
+        return f"""<h1>Brand settings</h1><p><a href="/dashboard">Back to dashboard</a></p>
+<p>Customize the customer-facing preview. Changes are saved in SQLite and survive restarts.</p>
+{feedback}<form method="post" action="/settings/branding">
+<input type="hidden" name="csrf" value="{escape(csrf, quote=True)}">
+{fields}<button type="submit">Save branding</button></form>
+<p>Use HTTPS hosted image URLs. A separate asset-upload manager is planned.</p>"""
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -132,7 +157,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, b'{"status":"ok"}', "application/json")
             return
         if path == "/":
-            self._send(200, self.server.preview.encode())
+            with auth.connect() as conn:
+                brand = self._brand(conn)
+            self._send(200, page(brand).encode())
             return
         if path == "/login":
             with auth.connect() as conn:
@@ -144,25 +171,33 @@ class Handler(BaseHTTPRequestHandler):
 <label>Email<input type="email" name="email" maxlength="254" required autocomplete="username"></label>
 <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
 <button type="submit">Sign in</button></form>"""
-            self._send(200, shell(self.server.brand, "Sign in", content).encode())
+            with auth.connect() as conn:
+                brand = self._brand(conn)
+            self._send(200, shell(brand, "Sign in", content).encode())
             return
-        if path == "/dashboard":
+        if path in ("/dashboard", "/settings/branding"):
             with auth.connect() as conn:
                 session = auth.session_for(conn, self._token())
+                brand = self._brand(conn)
             if not session:
                 self._redirect("/login")
                 return
+            if path == "/settings/branding":
+                self._send(200, shell(brand, "Brand settings",
+                           self._settings_form(brand, session[1])).encode())
+                return
             content = f"""<h1>Owner dashboard</h1><p>Authenticated owner session.</p>
-<p class="notice">SEO provider integrations and brand administration are not yet available.</p>
+<p><a href="/settings/branding">Manage brand settings</a></p>
+<p class="notice">SEO provider integrations are not yet available.</p>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="{escape(session[1], quote=True)}">
 <button type="submit">Sign out</button></form>"""
-            self._send(200, shell(self.server.brand, "Dashboard", content).encode())
+            self._send(200, shell(brand, "Dashboard", content).encode())
             return
         self._send(404, b"Not found", "text/plain")
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ("/login", "/logout"):
+        if path not in ("/login", "/logout", "/settings/branding"):
             self._send(404, b"Not found", "text/plain")
             return
         form = self._form()
@@ -170,6 +205,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, b"Invalid request", "text/plain")
             return
         with auth.connect() as conn:
+            if path == "/settings/branding":
+                session = auth.session_for(conn, self._token())
+                if not session or not hmac.compare_digest(form.get("csrf", ""), session[1]):
+                    self._send(403, b"Forbidden", "text/plain")
+                    return
+                data = brands.submitted(form)
+                errors = [f"Unsupported form field: {k}" for k in brands.rejected_fields(form)]
+                if not errors:
+                    errors = brands.save(conn, data)
+                if errors:
+                    self._send(400, shell(self._brand(conn), "Brand settings",
+                               self._settings_form(data, session[1], errors)).encode())
+                    return
+                self._redirect("/settings/branding")
+                return
             if path == "/logout":
                 token = self._token()
                 session = auth.session_for(conn, token)

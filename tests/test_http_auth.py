@@ -60,6 +60,18 @@ class BrowserAuthWorkflowTests(unittest.TestCase):
         self.assertIn("Owner dashboard", dashboard)
         with auth.connect() as conn:
             csrf = auth.session_for(conn, token.split("=",1)[1])[1]
+        settings_path = "/settings/branding"
+        self.assertEqual(self.request("GET", settings_path)[0], 303)
+        settings_status, _, settings_content = self.request("GET", settings_path, headers={"Cookie":token})
+        self.assertEqual(settings_status, 200)
+        self.assertIn("Brand settings", settings_content)
+        from app.server import load_brand
+        data = dict(load_brand(), company_name="Customer Branded SEO")
+        self.assertEqual(self.request("POST", settings_path, dict(data, csrf="bad"), {"Cookie":token})[0], 403)
+        self.assertEqual(self.request("POST", settings_path, dict(data, csrf=csrf), {"Cookie":token})[0], 303)
+        self.assertIn("Customer Branded SEO", self.request("GET", "/")[2])
+        self.assertEqual(self.request("POST", settings_path, dict(data, logo_url="javascript:alert(1)", csrf=csrf), {"Cookie":token})[0], 400)
+        self.assertIn("Customer Branded SEO", self.request("GET", "/")[2])
         self.assertEqual(self.request("POST", "/logout", {"csrf":"wrong"}, {"Cookie":token})[0], 403)
         self.assertEqual(self.request("POST", "/logout", {"csrf":csrf}, {"Cookie":token})[0], 303)
         self.assertEqual(self.request("GET", "/dashboard", headers={"Cookie":token})[0], 303)
