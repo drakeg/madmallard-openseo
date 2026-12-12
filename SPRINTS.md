@@ -10,6 +10,7 @@
 - [x] Implement trusted-console first-owner bootstrap, persisted password hash and protected single-owner dashboard.
 - [ ] Implement staff invitation and role policies and browser-managed owner bootstrap with safe setup authorization.
 - [x] Add a single-install owner-restricted browser brand editor backed by SQLite with CSRF validation.
+- [x] Add owner-only restore of previous saved branding versions.
 - [ ] Implement multi-tenant role scoping, image upload and branded asset management.
 ## Sprint 2 — Commercial MVP
 - [ ] Connect live audits, keyword research and reports via verified provider interfaces.

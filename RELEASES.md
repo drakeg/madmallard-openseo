@@ -6,3 +6,5 @@
 - Unreleased: added SQLite-backed first-owner authentication, password hashing, session cookies, CSRF-protected logout, login throttling and a guarded owner dashboard. No live SEO functionality yet.
 
 - Unreleased: owner-only brand settings page; validated persistent configuration and revision history; live public preview and favicon use saved branding.
+
+- Unreleased: owner-only brand revision restore, tested CSRF enforcement and version recovery; synchronize Python badge with verified Docker/CI version.
