@@ -9,7 +9,8 @@
 - [ ] Build authenticated customer portal integration; preserve upstream branding obligations.
 - [x] Implement trusted-console first-owner bootstrap, persisted password hash and protected single-owner dashboard.
 - [ ] Implement staff invitation and role policies and browser-managed owner bootstrap with safe setup authorization.
-- [ ] Add tenant-scoped brand editor and upload system.
+- [x] Add a single-install owner-restricted browser brand editor backed by SQLite with CSRF validation.
+- [ ] Implement multi-tenant role scoping, image upload and branded asset management.
 ## Sprint 2 — Commercial MVP
 - [ ] Connect live audits, keyword research and reports via verified provider interfaces.
 - [ ] Brand login, emails, downloadable reports and customer domains.
