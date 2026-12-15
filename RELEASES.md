@@ -8,3 +8,5 @@
 - Unreleased: owner-only brand settings page; validated persistent configuration and revision history; live public preview and favicon use saved branding.
 
 - Unreleased: owner-only brand revision restore, tested CSRF enforcement and version recovery; synchronize Python badge with verified Docker/CI version.
+
+- Unreleased: owner-only OpenSEO upstream connection status using a fixed, allowlisted read-only health endpoint; no paid requests or credentials.

@@ -47,6 +47,7 @@ class BrowserAuthWorkflowTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("Owner setup required", content)
         self.assertEqual(self.request("GET", "/dashboard")[0], 303)
+        self.assertEqual(self.request("GET", "/integrations/open-seo")[0], 303)
         with auth.connect() as conn:
             auth.create_owner(conn, "owner@example.com", "long-testing-password")
         self.assertEqual(self.request("POST", "/login", {"email":"owner@example.com","password":"invalid"})[0], 401)
@@ -58,6 +59,12 @@ class BrowserAuthWorkflowTests(unittest.TestCase):
         status, _, dashboard = self.request("GET", "/dashboard", headers={"Cookie":token})
         self.assertEqual(status, 200)
         self.assertIn("Owner dashboard", dashboard)
+        from unittest.mock import patch
+        with patch("app.upstream.health", return_value={"connected":True,"version":"0.1.31"}) as probe:
+            check_code, _, check_body = self.request("GET", "/integrations/open-seo", headers={"Cookie":token})
+            self.assertEqual(check_code, 200)
+            self.assertIn("0.1.31", check_body)
+            probe.assert_called_once()
         with auth.connect() as conn:
             csrf = auth.session_for(conn, token.split("=",1)[1])[1]
         settings_path = "/settings/branding"

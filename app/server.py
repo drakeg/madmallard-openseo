@@ -9,7 +9,7 @@ import sys
 import hmac
 import time
 from http.cookies import SimpleCookie
-from app import auth, brands
+from app import auth, brands, upstream
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "branding"))
@@ -185,12 +185,26 @@ class Handler(BaseHTTPRequestHandler):
                 brand = self._brand(conn)
             self._send(200, shell(brand, "Sign in", content).encode())
             return
-        if path in ("/dashboard", "/settings/branding"):
+        if path in ("/dashboard", "/settings/branding", "/integrations/open-seo"):
             with auth.connect() as conn:
                 session = auth.session_for(conn, self._token())
                 brand = self._brand(conn)
             if not session:
                 self._redirect("/login")
+                return
+            if path == "/integrations/open-seo":
+                report = upstream.health()
+                if report["connected"]:
+                    message = (f"Reachable and reporting healthy (version "
+                               f"{escape(report['version'])}).")
+                else:
+                    message = "Not ready or unreachable. Verify the local OpenSEO Docker stack."
+                content = f"""<h1>OpenSEO connection</h1>
+<p><a href="/dashboard">Back to dashboard</a></p>
+<p>{message}</p>
+<p class="notice">This is a read-only health check. Keyword research, site audits,
+account authorization, and paid data-provider access are not integrated.</p>"""
+                self._send(200, shell(brand, "OpenSEO integration", content).encode())
                 return
             if path == "/settings/branding":
                 with auth.connect() as conn:
@@ -200,6 +214,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             content = f"""<h1>Owner dashboard</h1><p>Authenticated owner session.</p>
 <p><a href="/settings/branding">Manage brand settings</a></p>
+<p><a href="/integrations/open-seo">Check upstream OpenSEO connection</a></p>
 <p class="notice">SEO provider integrations are not yet available.</p>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="{escape(session[1], quote=True)}">
 <button type="submit">Sign out</button></form>"""

@@ -5,7 +5,9 @@
 - [x] Deliver read-only brand preview and Docker Compose test environment.
 - [ ] Validate actual container access and browser rendering on connected host.
 ## Sprint 1 — Real OpenSEO integration
-- [ ] Inspect upstream APIs, extension points and licensing.
+- [x] Verify local upstream OpenSEO health endpoint and document authenticated API/MCP extension points.
+- [x] Integrate owner-only read-only upstream health status (no paid queries or credentials).
+- [ ] Inspect detailed authenticated API/MCP contract and account authorization before consuming SEO data.
 - [ ] Build authenticated customer portal integration; preserve upstream branding obligations.
 - [x] Implement trusted-console first-owner bootstrap, persisted password hash and protected single-owner dashboard.
 - [ ] Implement staff invitation and role policies and browser-managed owner bootstrap with safe setup authorization.
