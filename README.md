@@ -12,9 +12,10 @@ Independent customer-facing OpenSEO integration and white-label application for 
 - Responsive brand preview, using example data; `/health` returns JSON.
 - Persistent single-owner authentication with password hashing, opaque session cookies, logout CSRF protection and limited login attempts.
 - Docker Compose preview, default localhost-only for safety; set `PREVIEW_BIND=0.0.0.0` to enable access from your trusted LAN.
+- Read-only health integration with the local upstream OpenSEO instance; no credentials or paid SEO queries.
 - Python standard-library tests and CI; no paid SEO providers required.
 
-**Not implemented:** upstream OpenSEO API connection, live SEO dashboards, staff accounts, direct logo uploads, report exports, multi-tenancy, custom-domain TLS, or provider-based SEO data. Do not deploy this unauthenticated preview on the public Internet.
+**Not implemented:** authenticated upstream OpenSEO account/API integration beyond the read-only health probe, live SEO dashboards, staff accounts, direct logo uploads, report exports, multi-tenancy, custom-domain TLS, or provider-based SEO data. Do not deploy this unauthenticated preview on the public Internet.
 
 ## Local development
 ```sh
@@ -31,3 +32,16 @@ For public HTTPS reverse-proxy deployments, set `COOKIE_SECURE=1` and enforce TL
 
 ## Attribution
 Our initial brand configuration validator was moved out of the ChatGPT adapters repository following an incorrect code placement. Upstream [every-app/open-seo](https://github.com/every-app/open-seo) is a separate project; no upstream source code is copied here. Review upstream licensing, trademark terms, APIs and supported extension points before integrating or redistributing third-party application code.
+
+## Local upstream integration
+The owner dashboard has a **Check upstream OpenSEO connection** link. It only calls
+`GET /api/health` on the existing local OpenSEO server at
+`http://host.docker.internal:8032`. Only this trusted host and port are
+allowed. The endpoint is accessed from the backend and never exposes OpenSEO
+credentials in the browser. This does **not** establish an authorized OpenSEO
+account session, authorize paid provider calls, or deliver audit/keyword data.
+
+The upstream OpenSEO installation remains independent and its Docker volumes
+are untouched. Do not expose the upstream API directly to public networks.
+If moving beyond a single host, implement a separately authenticated HTTPS
+integration with explicit account authorization and per-tenant isolation.
